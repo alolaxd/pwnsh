@@ -102,7 +102,7 @@ struct SessionPane: View {
     @State private var input = ""
     @State private var passwordInput = ""
 
-    private let font = Font.system(size: 14, design: .monospaced)
+    private var font: Font { .system(size: CGFloat(settings.terminalTextSize), design: .monospaced) }
     private var palette: ANSIPalette { settings.palette }
 
     private var suggestions: [String] {

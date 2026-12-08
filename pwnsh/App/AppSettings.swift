@@ -27,6 +27,7 @@ final class AppSettings: ObservableObject {
         static let theme = "pwnsh.themeID"
         static let accessOverride = "pwnsh.accessOverrideID"
         static let terminalMode = "pwnsh.terminalMode"
+        static let terminalTextSize = "pwnsh.terminalTextSize"
     }
 
     @Published var themeID: String {
@@ -42,6 +43,10 @@ final class AppSettings: ObservableObject {
     }
 
     @Published var currentIconName: String?
+    
+    @Published var terminalTextSize: Int {
+        didSet { defaults.set(terminalTextSize, forKey: Keys.terminalTextSize) }
+    }
 
     private init() {
         self.themeID = defaults.string(forKey: Keys.theme) ?? ANSIPalette.classic.id
@@ -51,6 +56,8 @@ final class AppSettings: ObservableObject {
         #if canImport(UIKit)
         self.currentIconName = UIApplication.shared.alternateIconName
         #endif
+        let storedSize = defaults.object(forKey: Keys.terminalTextSize) as? Int
+        self.terminalTextSize = storedSize ?? 14
     }
 
     var palette: ANSIPalette { ANSIPalette.preset(id: themeID) }
