@@ -1,0 +1,70 @@
+name: Bug Report
+description: Something isn't working right
+labels: ["bug"]
+body:
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: e.g. iPhone 13 mini, iPad Air 5
+      placeholder: iPhone 15 Pro
+    validations:
+      required: true
+
+  - type: input
+    id: ios-version
+    attributes:
+      label: iOS Version
+      placeholder: "18.1.2"
+    validations:
+      required: true
+
+  - type: input
+    id: pwnsh-version
+    attributes:
+      label: pwnsh Version
+      description: Check Settings or the build you sideloaded
+      placeholder: "1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: Install Method
+      options:
+        - AltStore
+        - SideStore
+        - Xcode
+        - TrollStore
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug clearly. Include what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we trigger this?
+      placeholder: |
+        1. Open pwnsh
+        2. Run '...'
+        3. See error
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots
+      description: Paste any relevant output or attach screenshots.
+    validations:
+      required: false
