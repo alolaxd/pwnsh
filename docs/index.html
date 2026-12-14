@@ -118,6 +118,7 @@
   .badge-working { background: #16a34a22; color: var(--green); }
   .badge-soon { background: #ef444422; color: var(--red); }
   .badge-wip { background: #eab30822; color: var(--amber); }
+  .badge-experimental { background: #a855f722; color: #c084fc; }
 
   /* roadmap timeline */
   .roadmap { position: relative; }
@@ -237,7 +238,7 @@
     <h1>pwnsh</h1>
     <p>iOS terminal that gets you filesystem access outside the sandbox, no jailbreak needed.</p>
     <div class="hero-buttons">
-      <a href="https://github.com/alolaxd/pwnsh/releases/tag/v1.0.0" class="btn btn-primary">Download IPA</a>
+      <a href="https://github.com/alolaxd/pwnsh/releases/tag/v1.2.0" class="btn btn-primary">Download IPA</a>
       <a href="https://github.com/alolaxd/pwnsh" class="btn btn-secondary">Source on GitHub</a>
     </div>
   </div>
@@ -298,16 +299,22 @@
           <td><span class="badge badge-working">Working</span></td>
         </tr>
         <tr>
-          <td>DarkSword</td>
-          <td>Kernel r/w</td>
-          <td>17.0 &ndash; 18.7.1</td>
-          <td><span class="badge badge-wip">In progress</span></td>
+          <td>hotd0g</td>
+          <td>Sandbox escape</td>
+          <td>15.0 &ndash; 27.3</td>
+          <td><span class="badge badge-working">Working</span></td>
+        </tr>
+        <tr>
+          <td>blobswap</td>
+          <td>Sandbox escape</td>
+          <td>17.0 &ndash; 27.3</td>
+          <td><span class="badge badge-working">Working</span></td>
         </tr>
         <tr>
           <td>ClearSword</td>
           <td>Kernel r/w (pure C)</td>
           <td>17.0 &ndash; 18.7.1</td>
-          <td><span class="badge badge-wip">In progress</span></td>
+          <td><span class="badge badge-experimental">Experimental</span></td>
         </tr>
         <tr>
           <td>App Intents traversal</td>
@@ -433,6 +440,9 @@
     <div class="credits">
       <span><a href="https://github.com/forcequitOS">forcequitOS</a> + 0xjohnny / worse_query</span>
       <span><a href="https://github.com/forcequitOS">forcequitOS</a> / bad_query</span>
+      <span><a href="https://github.com/lostfnm">lostfnm</a> / hotd0g</span>
+      <span><a href="https://github.com/rooootdev">rooootdev</a> / blobswap</span>
+      <span><a href="https://github.com/TheRealClarity">TheRealClarity</a> / ClearSword</span>
       <span>Tony Gorez + Vamshi Paili / CVE-2026-28995</span>
     </div>
     <p>pwnsh is provided for educational and security research purposes</p>
