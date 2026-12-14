@@ -11,7 +11,9 @@ enum NetworkCommands {
         ShellCommand(name: "ping", summary: "ICMP echo test (ping [-c count] [-i secs] host)",
                      handler: ping),
         ShellCommand(name: "ssh", summary: "SSH login or one-shot command (ssh [-p port] [user@]host [cmd...])",
-                     handler: ssh)
+                     handler: ssh),
+        ShellCommand(name: "netmon", summary: "network monitor (netmon [-n count] [--tcp|--udp])",
+                     handler: netmon)
     ]
 
     private struct EchoHeader {
@@ -205,6 +207,181 @@ enum NetworkCommands {
             return .error("ssh: this terminal cannot open network sessions")
         }
         return .ok()
+    }
+
+    // MARK: - netmon
+
+    static func netmon(_ ctx: CommandContext) -> CommandResult {
+        let args = ctx.operands
+        var i = 0
+
+        while i < args.count {
+            switch args[i] {
+            case "-h", "--help":
+                return .ok("usage: netmon\nshow network interfaces and traffic stats\n")
+            default: i += 1
+            }
+        }
+
+        var out = ""
+        let interfaces = networkInterfaces()
+        if interfaces.isEmpty {
+            return .ok("netmon: no network interfaces found\n")
+        }
+
+        if ctx.colorize {
+            out += ANSI.color(ANSI.bold + ANSI.cyan, "--- network interfaces ---") + "\n"
+        } else {
+            out += "--- network interfaces ---\n"
+        }
+
+        let nameWidth = interfaces.map(\.name.count).max() ?? 4
+        for iface in interfaces {
+            let name = ctx.colorize ? ANSI.color(ANSI.bold + ANSI.green, iface.name) : iface.name
+            let pad = String(repeating: " ", count: max(1, nameWidth - iface.name.count))
+            let flags = iface.isUp ? (ctx.colorize ? ANSI.color(ANSI.green, "UP") : "UP")
+                                   : (ctx.colorize ? ANSI.color(ANSI.red, "DOWN") : "DOWN")
+            out += "  \(name)\(pad)  \(iface.address)"
+            if !iface.netmask.isEmpty { out += "  mask \(iface.netmask)" }
+            out += "  [\(flags)]"
+            out += "\n"
+        }
+
+        out += "\n"
+        let stats = interfaceStats()
+        if !stats.isEmpty {
+            if ctx.colorize {
+                out += ANSI.color(ANSI.bold + ANSI.cyan, "--- traffic stats ---") + "\n"
+            } else {
+                out += "--- traffic stats ---\n"
+            }
+            out += "  \(Formatters.pad("IFACE", 8)) \(Formatters.lpad("RX BYTES", 12)) \(Formatters.lpad("TX BYTES", 12)) \(Formatters.lpad("RX PKTS", 10)) \(Formatters.lpad("TX PKTS", 10))\n"
+            out += "  " + String(repeating: "-", count: 56) + "\n"
+            for stat in stats {
+                let rxBytes = Formatters.humanSize(Int64(stat.rxBytes))
+                let txBytes = Formatters.humanSize(Int64(stat.txBytes))
+                out += "  \(Formatters.pad(stat.name, 8)) \(Formatters.lpad(rxBytes, 12)) \(Formatters.lpad(txBytes, 12)) \(Formatters.lpad("\(stat.rxPackets)", 10)) \(Formatters.lpad("\(stat.txPackets)", 10))\n"
+            }
+        }
+
+        out += "\n"
+        let dns = dnsServers()
+        if !dns.isEmpty {
+            if ctx.colorize {
+                out += ANSI.color(ANSI.bold + ANSI.cyan, "--- dns servers ---") + "\n"
+            } else {
+                out += "--- dns servers ---\n"
+            }
+            for server in dns {
+                out += "  \(server)\n"
+            }
+        }
+
+        return .ok(out)
+    }
+
+    private struct NetInterface {
+        let name: String
+        let address: String
+        let netmask: String
+        let isUp: Bool
+    }
+
+    private struct InterfaceStat {
+        let name: String
+        let rxBytes: UInt64
+        let txBytes: UInt64
+        let rxPackets: UInt64
+        let txPackets: UInt64
+    }
+
+    private static func networkInterfaces() -> [NetInterface] {
+        var result: [NetInterface] = []
+        var ifaddrsPtr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddrsPtr) == 0, let first = ifaddrsPtr else { return result }
+        defer { freeifaddrs(ifaddrsPtr) }
+
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            let item = current.pointee
+            let name = String(cString: item.ifa_name)
+            let isUp = (item.ifa_flags & UInt32(IFF_UP)) != 0
+            if let addr = item.ifa_addr {
+                let family = addr.pointee.sa_family
+                if family == UInt8(AF_INET) {
+                    var sin = sockaddr_in()
+                    memcpy(&sin, addr, MemoryLayout<sockaddr_in>.size)
+                    let ip = String(cString: inet_ntoa(sin.sin_addr))
+
+                    var maskStr = ""
+                    if let mask = item.ifa_netmask {
+                        var maskSin = sockaddr_in()
+                        memcpy(&maskSin, mask, MemoryLayout<sockaddr_in>.size)
+                        maskStr = String(cString: inet_ntoa(maskSin.sin_addr))
+                    }
+                    result.append(NetInterface(name: name, address: ip,
+                                              netmask: maskStr, isUp: isUp))
+                } else if family == UInt8(AF_INET6) {
+                    var sin6 = sockaddr_in6()
+                    memcpy(&sin6, addr, MemoryLayout<sockaddr_in6>.size)
+                    var buf = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+                    var mutable = sin6.sin6_addr
+                    inet_ntop(AF_INET6, &mutable, &buf, socklen_t(INET6_ADDRSTRLEN))
+                    let ip6 = String(cString: buf)
+                    result.append(NetInterface(name: name, address: ip6,
+                                              netmask: "", isUp: isUp))
+                }
+            }
+            cursor = item.ifa_next
+        }
+        return result
+    }
+
+    private static func interfaceStats() -> [InterfaceStat] {
+        var result: [InterfaceStat] = []
+        var ifaddrsPtr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddrsPtr) == 0, let first = ifaddrsPtr else { return result }
+        defer { freeifaddrs(ifaddrsPtr) }
+
+        var seen = Set<String>()
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = cursor {
+            let item = current.pointee
+            let name = String(cString: item.ifa_name)
+            if let addr = item.ifa_addr, addr.pointee.sa_family == UInt8(AF_LINK),
+               !seen.contains(name) {
+                seen.insert(name)
+                if let data = item.ifa_data {
+                    let stats = data.assumingMemoryBound(to: if_data.self).pointee
+                    let rx = UInt64(stats.ifi_ibytes)
+                    let tx = UInt64(stats.ifi_obytes)
+                    let rxp = UInt64(stats.ifi_ipackets)
+                    let txp = UInt64(stats.ifi_opackets)
+                    if rx > 0 || tx > 0 {
+                        result.append(InterfaceStat(name: name, rxBytes: rx, txBytes: tx,
+                                                    rxPackets: rxp, txPackets: txp))
+                    }
+                }
+            }
+            cursor = item.ifa_next
+        }
+        return result
+    }
+
+    private static func dnsServers() -> [String] {
+        guard let resolv = fopen("/etc/resolv.conf", "r") else { return [] }
+        defer { fclose(resolv) }
+        var servers: [String] = []
+        var buf = [CChar](repeating: 0, count: 256)
+        while fgets(&buf, Int32(buf.count), resolv) != nil {
+            let line = String(cString: buf).trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.hasPrefix("nameserver ") {
+                let server = String(line.dropFirst("nameserver ".count))
+                    .trimmingCharacters(in: .whitespaces)
+                if !server.isEmpty { servers.append(server) }
+            }
+        }
+        return servers
     }
 
     private static func errnoText() -> String { String(cString: strerror(errno)) }

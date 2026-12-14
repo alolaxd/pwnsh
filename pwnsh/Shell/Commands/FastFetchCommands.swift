@@ -68,14 +68,15 @@ enum FastFetchCommands {
         ] + networkRows(ctx)
 
         let logo = coloredLogo(ctx)
-        let columnWidth = 35
+        let logoWidth = logo.map { ANSI.strip($0).count }.max() ?? 0
+        let columnWidth = logoWidth + 3
         var out = ""
         for index in 0..<max(logo.count, info.count) {
             let left: String
             if index < logo.count {
                 let plain = ANSI.strip(logo[index])
                 let pad = columnWidth - plain.count
-                left = logo[index] + (pad > 0 ? String(repeating: " ", count: pad) : "")
+                left = logo[index] + (pad > 0 ? String(repeating: " ", count: pad) : " ")
             } else {
                 left = String(repeating: " ", count: columnWidth)
             }

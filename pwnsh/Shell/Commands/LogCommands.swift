@@ -1,10 +1,11 @@
 import Foundation
+import OSLog
 
 enum LogCommands {
 
     static let all: [Command] = [
         ShellCommand(name: "log",
-                     summary: "show logs (log [-n N] [path|session|--clear])",
+                     summary: "show logs (log [-n N] [--stream] [path|session|--clear])",
                      handler: log)
     ]
 
@@ -21,6 +22,8 @@ enum LogCommands {
         var limit = 40
         var path: String?
         var clear = false
+        var stream = false
+        var subsystem: String?
         var i = 0
 
         while i < args.count {
@@ -32,6 +35,13 @@ enum LogCommands {
                 limit = n; i += 2
             case "--clear":
                 clear = true; i += 1
+            case "--stream":
+                stream = true; i += 1
+            case "--subsystem":
+                guard i + 1 < args.count else {
+                    return .error("log: --subsystem needs a value")
+                }
+                subsystem = args[i + 1]; i += 2
             case "session":
                 path = ""; i += 1
             default:
@@ -44,10 +54,18 @@ enum LogCommands {
             return .ok("activity log cleared\n")
         }
 
+        if stream || (path == nil && subsystem != nil) {
+            return streamSystemLogs(limit: limit, subsystem: subsystem, ctx: ctx)
+        }
+
         if let explicit = path {
             if explicit.isEmpty { return sessionLog(limit: limit, ctx: ctx) }
             return readFile(explicit, limit: limit, ctx: ctx)
         }
+
+        // try system log via OSLog first
+        let oslogResult = streamSystemLogs(limit: limit, subsystem: subsystem, ctx: ctx)
+        if oslogResult.exitCode == 0 && !oslogResult.stdout.isEmpty { return oslogResult }
 
         // try system log paths
         for candidate in systemCandidates {
@@ -59,6 +77,74 @@ enum LogCommands {
         }
 
         return sessionLog(limit: limit, ctx: ctx)
+    }
+
+    private static func streamSystemLogs(limit: Int, subsystem: String?,
+                                          ctx: CommandContext) -> CommandResult {
+        guard #available(iOS 15.0, *) else {
+            return .error("log: system log streaming requires iOS 15+")
+        }
+
+        do {
+            let store = try OSLogStore(scope: .currentProcessIdentifier)
+            let since = store.position(date: Date().addingTimeInterval(-3600))
+            var predicate: NSPredicate?
+            if let sub = subsystem {
+                predicate = NSPredicate(format: "subsystem == %@", sub)
+            }
+            let entries = try store.getEntries(at: since, matching: predicate)
+
+            var lines: [String] = []
+            let formatter = DateFormatter()
+            formatter.dateFormat = "HH:mm:ss.SSS"
+
+            for entry in entries {
+                guard let logEntry = entry as? OSLogEntryLog else { continue }
+                let time = formatter.string(from: logEntry.date)
+                let level: String
+                switch logEntry.level {
+                case .debug:   level = "DBG"
+                case .info:    level = "INF"
+                case .notice:  level = "NTC"
+                case .error:   level = "ERR"
+                case .fault:   level = "FLT"
+                default:       level = "---"
+                }
+                let sub = logEntry.subsystem.isEmpty ? "" : "[\(logEntry.subsystem)] "
+                lines.append("\(time) \(level) \(sub)\(logEntry.composedMessage)")
+            }
+
+            let selected = Array(lines.suffix(limit))
+            if selected.isEmpty {
+                return .error("log: no matching log entries in the last hour")
+            }
+
+            var out = ""
+            let title = subsystem.map { "system log (subsystem: \($0))" } ?? "system log"
+            if ctx.colorize {
+                out += ANSI.color(ANSI.bold + ANSI.cyan,
+                                  "--- \(title) (last \(selected.count)) ---") + "\n"
+            } else {
+                out += "--- \(title) (last \(selected.count)) ---\n"
+            }
+            for line in selected {
+                if ctx.colorize {
+                    if line.contains(" ERR ") || line.contains(" FLT ") {
+                        out += ANSI.color(ANSI.red, line)
+                    } else if line.contains(" NTC ") {
+                        out += ANSI.color(ANSI.yellow, line)
+                    } else {
+                        out += line
+                    }
+                } else {
+                    out += line
+                }
+                out += "\n"
+            }
+            return .ok(out)
+        } catch {
+            return .error("log: \(error.localizedDescription)")
+        }
     }
 
     private static func readFile(_ path: String, limit: Int,

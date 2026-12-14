@@ -6,13 +6,14 @@ struct PwnshApp: App {
         WindowGroup {
             ContentView()
                 .preferredColorScheme(.dark)
-                .persistentSystemOverlays(.hidden)
+                .modifier(HideOverlaysModifier())
         }
     }
 }
 
 enum LaunchState {
     case terminal(TerminalWorkspace)
+    case clearSword(IOSVersion)
     case unsupported(IOSVersion)
 }
 
@@ -31,12 +32,18 @@ enum AccessResolver {
             home = NSHomeDirectory()
         } else if let overrideID = AppSettings.shared.accessOverrideID,
            let forced = MethodRegistry.shared.method(id: overrideID) {
+            if forced.requiresManualActivation {
+                return .clearSword(version)
+            }
             let mha = MHAMethod.isActive
             let level = mha ? max(forced.accessLevel, .allContainers) : forced.accessLevel
             resolved = ResolvedAccess(primary: forced, fallback: nil,
                                       effectiveLevel: level, mhaActive: mha)
             home = forced.id == "jailbreak" ? "/var/mobile" : NSHomeDirectory()
         } else if let auto = MethodRegistry.shared.resolve(for: version) {
+            if auto.primary.requiresManualActivation {
+                return .clearSword(version)
+            }
             resolved = auto
             home = auto.primary.id == "jailbreak" ? "/var/mobile" : NSHomeDirectory()
         } else {
@@ -54,20 +61,26 @@ enum AccessResolver {
         if noExploitAvailable {
             note = "iOS \(version) is not supported by any exploit - running sandboxed"
         } else if AppSettings.shared.terminalMode != .normal {
-            do {
-                handle = try resolved.primary.activate()
-            } catch {
-                let primaryError = error.localizedDescription
-                if let fb = resolved.fallback {
-                    do {
-                        handle = try fb.activate()
-                        note = "\(resolved.primary.name) failed - using \(fb.name)"
-                    } catch let fbErr {
-                        note = "\(resolved.primary.name): \(primaryError) | \(fb.name): \(fbErr.localizedDescription)"
-                    }
-                } else {
-                    note = "\(resolved.primary.name): \(primaryError)"
+            let candidates = MethodRegistry.shared.allCandidates(for: version)
+            var errors: [String] = []
+            var activated = false
+            for method in candidates {
+                if method.requiresManualActivation {
+                    return .clearSword(version)
                 }
+                do {
+                    handle = try method.activate()
+                    if method.id != resolved.primary.id {
+                        note = "\(resolved.primary.name) failed - using \(method.name)"
+                    }
+                    activated = true
+                    break
+                } catch {
+                    errors.append("\(method.name): \(error.localizedDescription)")
+                }
+            }
+            if !activated && !errors.isEmpty {
+                note = errors.joined(separator: " | ")
             }
         }
 
@@ -75,6 +88,19 @@ enum AccessResolver {
             TerminalSession(title: "pwnsh", resolved: resolved, handle: handle,
                             deviceModel: model, iosVersion: version,
                             homeDirectory: home, activationNote: note)
+        }
+        return .terminal(TerminalWorkspace(factory: factory))
+    }
+
+    static func resolveAfterExploit(version: IOSVersion) -> LaunchState {
+        let model = deviceModel()
+        let method = ClearSwordMethod()
+        let resolved = ResolvedAccess(primary: method, fallback: nil,
+                                      effectiveLevel: .rootFilesystem, mhaActive: false)
+        let factory = {
+            TerminalSession(title: "pwnsh", resolved: resolved, handle: PosixFileHandle(),
+                            deviceModel: model, iosVersion: version,
+                            homeDirectory: "/var/mobile", activationNote: nil)
         }
         return .terminal(TerminalWorkspace(factory: factory))
     }
@@ -87,5 +113,15 @@ enum AccessResolver {
         var buffer = [CChar](repeating: 0, count: size)
         sysctlbyname("hw.machine", &buffer, &size, nil, 0)
         return String(cString: buffer)
+    }
+}
+
+private struct HideOverlaysModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.persistentSystemOverlays(.hidden)
+        } else {
+            content
+        }
     }
 }

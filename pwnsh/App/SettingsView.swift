@@ -9,7 +9,7 @@ struct SettingsView: View {
     private let detectedVersion = IOSVersion.current()
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 themeSection
                 fontSection
@@ -169,10 +169,10 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         Section("About") {
-            LabeledContent("Version", value: "1.0")
-            LabeledContent("iOS", value: detectedVersion.detailedDescription)
+            HStack { Text("Version"); Spacer(); Text("1.2.0").foregroundColor(.secondary) }
+            HStack { Text("iOS"); Spacer(); Text(detectedVersion.detailedDescription).foregroundColor(.secondary) }
             if let model = MobileGestalt.copyAnswer("ProductType") {
-                LabeledContent("Device", value: model)
+                HStack { Text("Device"); Spacer(); Text(model).foregroundColor(.secondary) }
             }
             Link("project on GitHub",
                  destination: URL(string: "https://github.com/alolaxd/pwnsh")!)

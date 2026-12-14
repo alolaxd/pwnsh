@@ -47,6 +47,7 @@ protocol AccessMethod {
     var requiredEntitlements: [String] { get }
     var accessLevel: AccessLevel { get }
     var mechanism: String { get }
+    var requiresManualActivation: Bool { get }
     func supports(_ version: IOSVersion) -> Bool
     func activate() throws -> FileHandle
     func canRead(path: String) -> Bool
@@ -59,6 +60,7 @@ extension AccessMethod {
     }
 
     var requiredEntitlements: [String] { [] }
+    var requiresManualActivation: Bool { false }
 
     func canRead(path: String) -> Bool { accessLevel > .unsupported }
     func canWrite(path: String) -> Bool { accessLevel > .unsupported }

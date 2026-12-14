@@ -9,6 +9,10 @@ struct ContentView: View {
             switch state {
             case .terminal(let workspace):
                 TerminalView(workspace: workspace)
+            case .clearSword(let version):
+                ClearSwordView(runner: ClearSwordRunner.shared, version: version) {
+                    state = AccessResolver.resolveAfterExploit(version: version)
+                }
             case .unsupported(let version):
                 UnsupportedView(version: version)
             }

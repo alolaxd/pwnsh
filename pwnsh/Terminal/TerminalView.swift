@@ -129,7 +129,7 @@ struct SessionPane: View {
                     .padding(.vertical, 8)
                     .textSelection(.enabled)
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .modifier(ScrollDismissKeyboardModifier())
                 .contentShape(Rectangle())
                 .onTapGesture { inputFocused = true }
                 .onChange(of: session.blocks.count) { _ in scrollToInput(proxy) }
@@ -217,6 +217,14 @@ struct SessionPane: View {
                 barKey("control", "chevron.down", action: recallNext)
                 barKey("control", "arrow.right.to.line", action: complete)
                 Divider().frame(height: 18)
+                modifierLabel("ctrl", action: { sendSpecial("\u{01}") })
+                modifierLabel("opt", action: { sendSpecial("\u{1B}") })
+                Divider().frame(height: 18)
+                barKey("arrow", "arrow.up", action: { sendSpecial("\u{1B}[A") })
+                barKey("arrow", "arrow.down", action: { sendSpecial("\u{1B}[B") })
+                barKey("arrow", "arrow.right", action: { sendSpecial("\u{1B}[C") })
+                barKey("arrow", "arrow.left", action: { sendSpecial("\u{1B}[D") })
+                Divider().frame(height: 18)
                 ForEach(suggestions, id: \.self) { s in
                     Button { apply(s) } label: {
                         Text(s)
@@ -252,6 +260,26 @@ struct SessionPane: View {
                 .frame(minWidth: 28)
         }
         .buttonStyle(.plain)
+    }
+
+    private func modifierLabel(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(palette.foreground)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(palette.foreground.opacity(0.1))
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func sendSpecial(_ sequence: String) {
+        if session.hasInteractiveSSH {
+            session.sendToInteractiveSSH(sequence)
+        } else {
+            input += sequence
+        }
     }
 
     private func run() {
@@ -319,6 +347,16 @@ private struct KeyboardHistoryModifier: ViewModifier {
                 default:         return .ignored
                 }
             }
+        } else {
+            content
+        }
+    }
+}
+
+private struct ScrollDismissKeyboardModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.scrollDismissesKeyboard(.interactively)
         } else {
             content
         }

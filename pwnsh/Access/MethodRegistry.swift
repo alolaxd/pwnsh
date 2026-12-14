@@ -20,6 +20,9 @@ final class MethodRegistry {
     init(methods: [AccessMethod]? = nil) {
         self.methods = methods ?? [
             JailbreakMethod(),
+            ClearSwordMethod(),
+            HotdogMethod(),
+            BlobswapMethod(),
             WorseQueryMethod(),
             AppIntentsMethod(),
             BadQueryMethod(),
@@ -64,6 +67,15 @@ final class MethodRegistry {
 
         return ResolvedAccess(primary: primary, fallback: fb,
                               effectiveLevel: level, mhaActive: mhaActive)
+    }
+
+    func allCandidates(for version: IOSVersion) -> [AccessMethod] {
+        selectable
+            .filter { $0.id != MHAMethod().id && $0.supports(version) }
+            .sorted { a, b in
+                if a.accessLevel != b.accessLevel { return a.accessLevel > b.accessLevel }
+                return false
+            }
     }
 
     func method(id: String) -> AccessMethod? {

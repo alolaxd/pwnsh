@@ -124,8 +124,8 @@ enum ANSIRenderer {
             piece.foregroundColor = fgColor
             if let bgColor { piece.backgroundColor = bgColor }
             var f = font
-            if bold && italic { f = f.bold().italic() }
-            else if bold { f = f.bold() }
+            if bold && italic { f = f.weight(.bold).italic() }
+            else if bold { f = f.weight(.bold) }
             else if italic { f = f.italic() }
             piece.font = f
             if underline { piece.underlineStyle = .single }
@@ -152,19 +152,32 @@ enum ANSIRenderer {
                 flush()
                 var j = s.index(next, offsetBy: 1)
                 var codeStr = ""
-                while j < s.endIndex && !s[j].isLetter {
+                while j < s.endIndex && !s[j].isLetter && s[j] != "@" {
                     codeStr.append(s[j])
                     j = s.index(after: j)
                 }
                 let final = j < s.endIndex ? s[j] : "m"
                 if j < s.endIndex { j = s.index(after: j) }
                 i = j
-                if final == "m" {
+                switch final {
+                case "m":
                     let codes = codeStr.split(separator: ";").map { Int($0) ?? 0 }
                     applyCodes(codes, palette: palette, fg: &fg, bg: &bg,
                                bold: &bold, dim: &dim, italic: &italic,
                                underline: &underline, strikethrough: &strikethrough,
                                inverse: &inverse)
+                case "J", "K":
+                    break
+                case "H", "f":
+                    break
+                case "A", "B", "C", "D", "E", "F", "G":
+                    break
+                case "S", "T", "L", "M", "P", "@", "X":
+                    break
+                case "s", "u", "r", "h", "l", "n", "t", "c", "d":
+                    break
+                default:
+                    break
                 }
 
             case "]":
